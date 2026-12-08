@@ -67,7 +67,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       ? [
           {
             url: `${baseUrl}/refund-policy`,
-            lastModified,
             changeFrequency: "monthly" as const,
             priority: 0.3,
           },
