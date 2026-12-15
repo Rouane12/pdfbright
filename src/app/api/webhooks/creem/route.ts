@@ -115,7 +115,8 @@ async function dispatchCreemEvent(event: CreemEvent) {
     "subscription.past_due": "past_due",
     "subscription.unpaid": "inactive",
     "subscription.canceled": "canceled",
-    "subscription.expired": "inactive",
+    // Creem documents that expired can still be in its retry window; trust its object status.
+    "subscription.expired": subscription.status ?? "past_due",
     "subscription.paused": "paused",
     "subscription.scheduled_cancel": "active",
     "subscription.update": subscription.status ?? "unknown",
