@@ -6,9 +6,13 @@ import {
 import {
   createPaddleCheckout,
   getPaddleEnvironment,
-  hasProAccess,
   type BillingPlan,
 } from "@/lib/billing/paddle";
+import {
+  createCreemCheckout,
+  getCreemEnvironment,
+} from "@/lib/billing/creem";
+import { hasProAccess } from "@/lib/billing/subscription";
 import {
   getSupabaseAdminClient,
   getSupabaseAuthServerClient,
@@ -79,11 +83,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose a valid PDFBright Pro plan." }, { status: 400 });
     }
 
+    const billingProvider = process.env.BILLING_PROVIDER?.trim() === "creem" ? "creem" : "paddle";
+    const testMode = billingProvider === "creem"
+      ? getCreemEnvironment() === "test"
+      : getPaddleEnvironment() === "sandbox";
+
     await captureServerAnalyticsEvent("pricing_cta_clicked", user.id, {
       plan: body.plan,
       placement: "pricing",
-      test_mode: getPaddleEnvironment() === "sandbox",
-      billing_provider: "paddle",
+      test_mode: testMode,
+      billing_provider: billingProvider,
     });
 
     stage = "subscription_lookup";
@@ -108,14 +117,30 @@ export async function POST(request: Request) {
       );
     }
 
-    stage = "paddle_checkout";
+    stage = billingProvider === "creem" ? "creem_checkout" : "paddle_checkout";
     const requestOrigin = new URL(request.url).origin.replace(/\/$/, "");
     const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "");
-    const checkoutHost =
-      getPaddleEnvironment() === "sandbox"
-        ? requestOrigin
-        : configuredAppUrl || requestOrigin;
+    const appUrl = configuredAppUrl || requestOrigin;
 
+    if (billingProvider === "creem") {
+      const checkout = await createCreemCheckout({
+        plan: body.plan,
+        userId: user.id,
+        email: user.email,
+        successUrl: `${appUrl}/account?checkout=success`,
+      });
+
+      await captureServerAnalyticsEvent("checkout_started", user.id, {
+        plan: body.plan,
+        test_mode: getCreemEnvironment() === "test",
+        billing_provider: "creem",
+        checkout_id: checkout.checkoutId,
+      });
+      return NextResponse.json({ url: checkout.checkoutUrl });
+    }
+
+    const checkoutHost =
+      getPaddleEnvironment() === "sandbox" ? requestOrigin : appUrl;
     const checkout = await createPaddleCheckout({
       plan: body.plan,
       userId: user.id,
@@ -128,7 +153,6 @@ export async function POST(request: Request) {
       billing_provider: "paddle",
       transaction_id: checkout.transactionId,
     });
-
     return NextResponse.json({ url: checkout.checkoutUrl });
   } catch (error) {
     console.error("PDFBright checkout creation failed", { stage, error });
