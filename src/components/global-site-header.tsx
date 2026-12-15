@@ -111,7 +111,7 @@ export function GlobalSiteHeader() {
             </Link>
             <Link className="global-nav-mobile__item" href="/#pricing">
               <span className="global-nav-mobile__icon global-nav-mobile__icon--pricing"><MenuIcon kind="pricing" /></span>
-              <span>{billingEnabled ? "Pricing" : "Free Early Access"}</span>
+              <span>Pricing</span>
             </Link>
             <Link className="global-nav-mobile__item global-nav-mobile__signin" href={accountHref}>
               <span className="global-nav-mobile__icon global-nav-mobile__icon--account"><MenuIcon kind="account" /></span>
