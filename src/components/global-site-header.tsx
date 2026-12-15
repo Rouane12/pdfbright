@@ -55,7 +55,6 @@ function MenuIcon({ kind }: { kind: "how" | "fit" | "tools" | "pricing" | "accou
 
 export function GlobalSiteHeader() {
   const [isSignedIn, setIsSignedIn] = useState(false);
-  const billingEnabled = process.env.NEXT_PUBLIC_BILLING_ENABLED === "true";
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -85,7 +84,7 @@ export function GlobalSiteHeader() {
           <Link className="nav-link" href="/#how-it-works">How it works</Link>
           <Link className="nav-link" href="/fit-pdf-size">Fit to Size</Link>
           <Link className="nav-link" href="/tools">Free Tools</Link>
-          <Link className="nav-link" href="/#pricing">{billingEnabled ? "Pricing" : "Free Early Access"}</Link>
+          <Link className="nav-link" href="/#pricing">Pricing</Link>
           <Link className="global-nav__signin" href={accountHref}>{accountLabel}</Link>
         </nav>
 
