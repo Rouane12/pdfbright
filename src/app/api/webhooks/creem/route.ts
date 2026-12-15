@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { captureServerAnalyticsEvent, captureServerException } from "@/lib/analytics/server";
-import { creemPlanForProductId, verifyCreemWebhookSignature } from "@/lib/billing/creem";
+import {
+  creemPlanForProductId,
+  getCreemSubscription,
+  verifyCreemWebhookSignature,
+} from "@/lib/billing/creem";
 import { syncSubscription } from "@/lib/billing/subscription";
 import { claimWebhookEvent, failWebhookEvent, finishWebhookEvent } from "@/lib/billing/webhook-events";
 import { getSupabaseAdminClient } from "@/lib/server/supabase";
@@ -16,6 +20,7 @@ type CreemSubscription = {
   metadata?: Record<string, unknown> | null;
   current_period_end_date?: string | null;
   canceled_at?: string | null;
+  updated_at?: string | null;
 };
 type CreemCheckout = {
   id?: string;
@@ -56,6 +61,93 @@ async function resolveUserId(subscriptionId: string, metadata?: Record<string, u
   return data?.user_id ?? null;
 }
 
+function normalizeCreemStatus(status: string | null | undefined, eventType: string) {
+  const normalized = status?.trim().toLowerCase();
+  if (normalized === "scheduled_cancel") return "active";
+  if (normalized === "unpaid") return "inactive";
+  if (normalized && ["active", "trialing", "past_due", "canceled", "paused", "inactive"].includes(normalized)) {
+    return normalized;
+  }
+
+  const eventFallback: Record<string, string> = {
+    "subscription.active": "active",
+    "subscription.paid": "active",
+    "subscription.trialing": "trialing",
+    "subscription.past_due": "past_due",
+    "subscription.unpaid": "inactive",
+    "subscription.canceled": "canceled",
+    "subscription.expired": "past_due",
+    "subscription.paused": "paused",
+    "subscription.scheduled_cancel": "active",
+  };
+  return eventFallback[eventType] ?? "unknown";
+}
+
+/**
+ * Webhook payloads are notifications, not necessarily the latest state. Fetch
+ * the canonical subscription before writing so delayed events and dashboard
+ * resends cannot roll the local subscription back to an older state.
+ */
+async function syncCanonicalSubscription(input: {
+  subscriptionId: string;
+  eventType: string;
+  fallbackUserId?: string | null;
+  fallbackMetadata?: Record<string, unknown> | null;
+  checkoutId?: string | null;
+}) {
+  const subscription = await getCreemSubscription(input.subscriptionId);
+  const customerId = objectId(subscription.customer);
+  const productId = objectId(subscription.product);
+  const plan = creemPlanForProductId(productId);
+
+  if (!customerId || !plan) {
+    console.warn("Ignoring Creem subscription without a complete PDFBright mapping", {
+      eventType: input.eventType,
+      subscriptionId: input.subscriptionId,
+      customerId,
+      productId,
+    });
+    return { ignored: true as const };
+  }
+
+  const userId =
+    input.fallbackUserId ??
+    metadataUserId(subscription.metadata) ??
+    metadataUserId(input.fallbackMetadata) ??
+    await resolveUserId(subscription.id, subscription.metadata);
+
+  if (!userId) {
+    console.warn("Ignoring Creem subscription without a PDFBright user mapping", {
+      eventType: input.eventType,
+      subscriptionId: subscription.id,
+    });
+    return { ignored: true as const };
+  }
+
+  const rawStatus = subscription.status?.trim().toLowerCase();
+  const status = normalizeCreemStatus(rawStatus, input.eventType);
+  if (status === "unknown") {
+    throw new Error(`Creem returned an unsupported subscription status: ${rawStatus || "missing"}.`);
+  }
+
+  const periodEnd = subscription.current_period_end_date ?? undefined;
+  const scheduledCancellation =
+    rawStatus === "scheduled_cancel" || input.eventType === "subscription.scheduled_cancel";
+
+  await syncSubscription({
+    userId,
+    provider: "creem",
+    customerId,
+    subscriptionId: subscription.id,
+    status,
+    currentPeriodEnd: periodEnd,
+    scheduledChangeAction: scheduledCancellation ? "cancel" : null,
+    scheduledChangeAt: scheduledCancellation ? periodEnd ?? null : null,
+  });
+
+  return { ignored: false as const, userId, plan };
+}
+
 async function dispatchCreemEvent(event: CreemEvent) {
   const type = event.eventType ?? "";
   const data = event.object;
@@ -63,90 +155,55 @@ async function dispatchCreemEvent(event: CreemEvent) {
 
   if (type === "checkout.completed") {
     const checkout = data as CreemCheckout;
-    const subscription = typeof checkout.subscription === "object" ? checkout.subscription : null;
-    const customerId = objectId(checkout.customer);
     const subscriptionId = objectId(checkout.subscription);
-    const productId = objectId(checkout.product);
-    const plan = creemPlanForProductId(productId);
-    const userId = metadataUserId(checkout.metadata) ?? metadataUserId(subscription?.metadata);
-    if (!subscriptionId || !customerId || !plan || !userId) {
-      console.warn("Ignoring Creem checkout without a complete PDFBright mapping", {
-        checkoutId: checkout.id, subscriptionId, customerId, productId,
+    if (!subscriptionId) {
+      console.warn("Ignoring completed Creem checkout without a subscription", {
+        checkoutId: checkout.id,
       });
       return { ignored: true };
     }
-    await syncSubscription({
-      userId,
-      provider: "creem",
-      customerId,
+
+    const userId = metadataUserId(checkout.metadata);
+    const result = await syncCanonicalSubscription({
       subscriptionId,
-      status: subscription?.status ?? "active",
-      currentPeriodEnd: subscription?.current_period_end_date ?? null,
+      eventType: type,
+      fallbackUserId: userId,
+      fallbackMetadata: checkout.metadata,
+      checkoutId: checkout.id,
     });
-    await captureServerAnalyticsEvent("purchase_completed", userId, {
+    if (result.ignored) return result;
+
+    await captureServerAnalyticsEvent("purchase_completed", result.userId, {
       billing_provider: "creem",
       checkout_id: checkout.id ?? null,
       subscription_id: subscriptionId,
-      plan,
+      plan: result.plan,
       test_mode: process.env.CREEM_ENVIRONMENT !== "prod",
     });
     return { ignored: false };
   }
 
   const subscription = data as CreemSubscription;
-  const subscriptionId = subscription.id;
-  const customerId = objectId(subscription.customer);
-  const productId = objectId(subscription.product);
-  const plan = creemPlanForProductId(productId);
-  if (!subscriptionId || !customerId || !plan) return { ignored: true };
+  if (!subscription.id) return { ignored: true };
 
-  const userId = await resolveUserId(subscriptionId, subscription.metadata);
-  if (!userId) {
-    console.warn("Ignoring Creem subscription without a PDFBright user mapping", {
-      eventType: type, subscriptionId,
-    });
-    return { ignored: true };
-  }
-
-  const eventStatus: Record<string, string> = {
-    "subscription.active": "active",
-    "subscription.paid": "active",
-    "subscription.trialing": "trialing",
-    "subscription.past_due": "past_due",
-    "subscription.unpaid": "inactive",
-    "subscription.canceled": "canceled",
-    // Creem documents that expired can still be in its retry window; trust its object status.
-    "subscription.expired": subscription.status ?? "past_due",
-    "subscription.paused": "paused",
-    "subscription.scheduled_cancel": "active",
-    "subscription.update": subscription.status ?? "unknown",
-  };
-  const status = eventStatus[type];
-  if (!status) return { ignored: true };
-
-  const periodEnd = subscription.current_period_end_date ?? null;
-  await syncSubscription({
-    userId,
-    provider: "creem",
-    customerId,
-    subscriptionId,
-    status,
-    currentPeriodEnd: periodEnd,
-    scheduledChangeAction: type === "subscription.scheduled_cancel" ? "cancel" : null,
-    scheduledChangeAt: type === "subscription.scheduled_cancel" ? periodEnd : null,
+  const result = await syncCanonicalSubscription({
+    subscriptionId: subscription.id,
+    eventType: type,
+    fallbackMetadata: subscription.metadata,
   });
+  if (result.ignored) return result;
 
   if (type === "subscription.canceled") {
-    await captureServerAnalyticsEvent("subscription_cancelled", userId, {
+    await captureServerAnalyticsEvent("subscription_cancelled", result.userId, {
       billing_provider: "creem",
-      plan,
+      plan: result.plan,
       test_mode: process.env.CREEM_ENVIRONMENT !== "prod",
     });
   }
   if (type === "subscription.paid") {
-    await captureServerAnalyticsEvent("subscription_renewed", userId, {
+    await captureServerAnalyticsEvent("subscription_renewed", result.userId, {
       billing_provider: "creem",
-      plan,
+      plan: result.plan,
       test_mode: process.env.CREEM_ENVIRONMENT !== "prod",
     });
   }
