@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { captureServerException } from "@/lib/analytics/server";
 import { createPaddlePortalSession } from "@/lib/billing/paddle";
+import { createCreemPortalSession } from "@/lib/billing/creem";
 import {
   getSupabaseAdminClient,
   getSupabaseAuthServerClient,
@@ -54,20 +55,28 @@ export async function POST(request: Request) {
       throw subscriptionError;
     }
 
+    const configuredProvider = process.env.BILLING_PROVIDER?.trim() === "creem" ? "creem" : "paddle";
     if (
-      subscription?.provider !== "paddle" ||
-      !subscription.provider_customer_id ||
-      !subscription.provider_subscription_id
+      subscription?.provider !== configuredProvider ||
+      !subscription.provider_customer_id
     ) {
       return NextResponse.json({ error: "No PDFBright Pro subscription was found." }, { status: 404 });
     }
 
+    if (configuredProvider === "creem") {
+      stage = "creem_portal";
+      const portalUrl = await createCreemPortalSession(subscription.provider_customer_id);
+      return NextResponse.json({ url: portalUrl });
+    }
+
+    if (!subscription.provider_subscription_id) {
+      return NextResponse.json({ error: "No PDFBright Pro subscription was found." }, { status: 404 });
+    }
     stage = "paddle_portal";
     const portalUrl = await createPaddlePortalSession({
       customerId: subscription.provider_customer_id,
       subscriptionId: subscription.provider_subscription_id,
     });
-
     return NextResponse.json({ url: portalUrl });
   } catch (error) {
     console.error("PDFBright billing portal failed", error);
