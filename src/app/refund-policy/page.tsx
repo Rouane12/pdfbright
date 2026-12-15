@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Refund Policy",
-  description: "Refund and subscription cancellation information for PDFBright Pro purchases processed by Paddle.",
+  description: "Information about refunds and subscriptions for PDFBright.",
 };
 
 const sectionClass = "rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8";
@@ -22,64 +22,46 @@ export default function RefundPolicyPage() {
       </header>
 
       <div className="mx-auto max-w-4xl px-5 py-12 sm:px-6 sm:py-16">
-        <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Refund Policy</p>
-        <h1 className="mt-4 text-4xl font-bold tracking-[-0.04em] sm:text-5xl">Refunds and cancellations for PDFBright Pro.</h1>
+        <p className="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Refund information</p>
+        <h1 className="mt-4 text-4xl font-bold tracking-[-0.04em] sm:text-5xl">Refunds and cancellations.</h1>
         <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">
-          PDFBright Pro purchases are processed by Paddle, our merchant of record. Paddle handles subscription payments, receipts, taxes, cancellations, and approved refunds for purchases made through Paddle checkout.
+          PDFBright does not currently offer paid subscriptions or accept subscription payments. This page will be updated with the applicable refund and cancellation process before paid checkout is enabled.
         </p>
-        <p className="mt-3 text-sm text-slate-500">Last updated: 16 September 2026</p>
+        <p className="mt-3 text-sm text-slate-500">Last updated: 15 December 2026</p>
 
         <div className="mt-10 space-y-5">
           <section className={sectionClass}>
-            <h2 className="text-xl font-semibold tracking-tight">Requesting a refund</h2>
+            <h2 className="text-xl font-semibold tracking-tight">No paid subscriptions are currently available</h2>
             <p className="mt-3 leading-7 text-slate-600">
-              Refund eligibility is determined under Paddle&apos;s buyer refund policy and applicable consumer-protection law. To request a refund, use the support link in your Paddle receipt or billing portal, or visit Paddle&apos;s buyer support site.
-            </p>
-            <p className="mt-3 leading-7 text-slate-600">
-              You can also contact <a className="font-semibold text-indigo-700 hover:underline" href="mailto:support@pdfbright.app">support@pdfbright.app</a> if you need help identifying a PDFBright transaction or troubleshooting a product issue before requesting a refund.
+              The Pro plan may be displayed on the PDFBright website for informational purposes, but checkout is not currently available. You cannot currently start a paid Pro subscription through PDFBright.
             </p>
           </section>
 
           <section className={sectionClass}>
-            <h2 className="text-xl font-semibold tracking-tight">Subscription cancellations</h2>
+            <h2 className="text-xl font-semibold tracking-tight">Before subscriptions launch</h2>
             <p className="mt-3 leading-7 text-slate-600">
-              PDFBright Pro subscriptions can be cancelled through the Paddle customer portal. Unless Paddle or applicable law provides otherwise, cancellation takes effect at the end of the current paid billing period, and Pro access remains available until that period ends.
+              Before paid checkout is enabled, PDFBright will publish the applicable refund eligibility, cancellation process, payment-provider support route, and any relevant subscription terms. The payment processor and merchant-of-record details will also be shown before purchase.
             </p>
           </section>
 
           <section className={sectionClass}>
-            <h2 className="text-xl font-semibold tracking-tight">Technical problems</h2>
+            <h2 className="text-xl font-semibold tracking-tight">Questions or an unexpected charge</h2>
             <p className="mt-3 leading-7 text-slate-600">
-              If a material technical problem prevents you from using PDFBright Pro as described, contact us first at <a className="font-semibold text-indigo-700 hover:underline" href="mailto:support@pdfbright.app">support@pdfbright.app</a>. We will try to resolve the issue promptly and, where appropriate, help you provide the information Paddle needs to review a refund request.
+              If you believe you have been charged for PDFBright when you did not authorize a payment, contact <a className="font-semibold text-indigo-700 hover:underline" href="mailto:support@pdfbright.app">support@pdfbright.app</a> with the relevant transaction information. Do not email full payment-card details.
             </p>
           </section>
 
           <section className={sectionClass}>
             <h2 className="text-xl font-semibold tracking-tight">Mandatory consumer rights</h2>
             <p className="mt-3 leading-7 text-slate-600">
-              Nothing in this policy limits any non-waivable refund, withdrawal, or consumer rights that apply to you under applicable law. Where Paddle&apos;s buyer terms or refund policy provide greater rights, those rights apply.
+              Nothing on this page is intended to limit any non-waivable rights or remedies that apply under applicable consumer-protection law.
             </p>
-          </section>
-
-          <section className={sectionClass}>
-            <h2 className="text-xl font-semibold tracking-tight">Paddle refund terms</h2>
-            <p className="mt-3 leading-7 text-slate-600">
-              The current Paddle Refund Policy is available directly from Paddle. Paddle&apos;s buyer terms and refund policy govern payment-side refund processing for PDFBright Pro purchases made through Paddle.
-            </p>
-            <a
-              className="mt-4 inline-flex font-semibold text-indigo-700 hover:underline"
-              href="https://www.paddle.com/legal/refund-policy"
-              target="_blank"
-              rel="noreferrer"
-            >
-              View Paddle&apos;s Refund Policy
-            </a>
           </section>
 
           <section className={sectionClass}>
             <h2 className="text-xl font-semibold tracking-tight">Contact</h2>
             <p className="mt-3 leading-7 text-slate-600">
-              Questions about PDFBright Pro, billing access, or a transaction can be sent to <a className="font-semibold text-indigo-700 hover:underline" href="mailto:support@pdfbright.app">support@pdfbright.app</a>.
+              Questions about PDFBright can be sent to <a className="font-semibold text-indigo-700 hover:underline" href="mailto:support@pdfbright.app">support@pdfbright.app</a>.
             </p>
           </section>
         </div>
