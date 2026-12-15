@@ -3,6 +3,17 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 export type BillingPlan = "monthly" | "yearly";
 export type CreemEnvironment = "test" | "prod";
 
+export type CreemSubscriptionSnapshot = {
+  id: string;
+  status?: string;
+  customer?: string | { id?: string; email?: string };
+  product?: string | { id?: string };
+  metadata?: Record<string, unknown> | null;
+  current_period_end_date?: string | null;
+  canceled_at?: string | null;
+  updated_at?: string | null;
+};
+
 function requireEnv(name: string) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`${name} is not configured.`);
@@ -56,6 +67,15 @@ async function creemJson<T>(path: string, init: RequestInit): Promise<T> {
         : payload.error?.message ?? payload.message;
     throw new Error(detail || `Creem API request failed with status ${response.status}.`);
   }
+  return payload;
+}
+
+export async function getCreemSubscription(subscriptionId: string) {
+  const payload = await creemJson<CreemSubscriptionSnapshot>(
+    `/v1/subscriptions?subscription_id=${encodeURIComponent(subscriptionId)}`,
+    { method: "GET" },
+  );
+  if (!payload.id) throw new Error("Creem returned a subscription without an identifier.");
   return payload;
 }
 
