@@ -300,37 +300,63 @@ export default function Home() {
       <section id="pricing" className="section-shell brand-band brand-band--white" aria-labelledby="pricing-heading">
         <div className="section-inner section-reveal">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="section-kicker section-kicker--spark">Free Early Access</p>
-            <h2 id="pricing-heading" className="section-title">PDFBright is free while we learn from real documents.</h2>
+            <p className="section-kicker section-kicker--spark">Simple, transparent plans</p>
+            <h2 id="pricing-heading" className="section-title">Start free. Upgrade when you need more.</h2>
             <p className="section-copy mx-auto">
-              Use the core cleanup workflow without a subscription. We are launching early so real usage can show us what people value before paid plans return.
+              Clean everyday PDFs for free, or get more room for larger documents and heavier cleanup with PDFBright Pro.
             </p>
           </div>
 
-          <div className="mx-auto mt-10 max-w-3xl">
-            <article className="pricing-card pricing-card--featured">
-              <span className="pricing-badge">Early Access</span>
+          <div className="mx-auto mt-10 grid max-w-5xl gap-5 lg:grid-cols-2">
+            <article className="pricing-card">
+              <span className="pricing-badge">Free</span>
               <div className="pricing-price-row">
                 <span className="pricing-price">$0</span>
-                <span className="pricing-period">while Early Access is active</span>
+                <span className="pricing-period">forever</span>
               </div>
-              <h3 className="mt-5 text-2xl font-semibold tracking-tight text-slate-950">Clean everyday PDFs without a subscription</h3>
+              <h3 className="mt-5 text-2xl font-semibold tracking-tight text-slate-950">For everyday PDF cleanup</h3>
               <p className="mt-3 text-sm leading-6 text-slate-600">
-                Upload a PDF, let PDFBright diagnose what can be improved, apply the recommended cleanup, and download the result.
+                Get started without creating an account. Diagnose a document, review recommended fixes, and download the cleaned result.
               </p>
               <ul className="pricing-list">
                 <li>Core diagnosis and cleanup workflow</li>
-                <li>Up to 10 MB and 10 pages per PDF</li>
+                <li>PDFs up to 10 MB and 10 pages</li>
                 <li>Up to 3 OCR pages per document</li>
                 <li>Local-first processing for supported operations</li>
-                <li>No account required to clean a PDF</li>
+                <li>No account required</li>
               </ul>
               <a className="button button--primary mt-6 inline-flex" href="#upload">Clean a PDF for free</a>
+            </article>
+
+            <article className="pricing-card pricing-card--featured">
+              <span className="pricing-badge">PDFBright Pro</span>
+              <div className="pricing-price-row">
+                <span className="pricing-price">$7.99</span>
+                <span className="pricing-period">per month</span>
+              </div>
+              <p className="mt-1 text-sm font-semibold text-slate-500">Or $59.99 per year</p>
+              <h3 className="mt-5 text-2xl font-semibold tracking-tight text-slate-950">More room for demanding documents</h3>
+              <p className="mt-3 text-sm leading-6 text-slate-600">
+                Designed for people who regularly work with larger PDFs and need more capacity from the same focused cleanup workflow.
+              </p>
+              <ul className="pricing-list">
+                <li>Everything in Free</li>
+                <li>PDFs up to 25 MB and 25 pages</li>
+                <li>Up to 10 OCR pages per document</li>
+                <li>Higher processing allowances for larger documents</li>
+                <li>Account-based Pro access</li>
+              </ul>
+              <span className="button button--primary mt-6 inline-flex" aria-disabled="true">
+                Pro subscriptions coming soon
+              </span>
               <p className="pricing-note">
-                Paid plans are intentionally paused during Early Access. Real usage will help us decide what deserves a paid tier later.
+                Pro checkout is not available yet. We are completing payment-provider verification and testing before accepting subscriptions.
               </p>
             </article>
           </div>
+          <p className="mx-auto mt-6 max-w-3xl text-center text-xs leading-5 text-slate-500">
+            PDF processing limits are safety limits for the current browser-based workflow. Supported processing runs locally in your browser; see our Privacy Policy for details.
+          </p>
         </div>
       </section>
 
@@ -347,8 +373,12 @@ export default function Home() {
               <p>No. PDFBright is designed to show value before asking you to create an account.</p>
             </details>
             <details className="faq-item">
-              <summary>Is PDFBright really free right now?</summary>
-              <p>Yes. PDFBright is launching in free Early Access so we can learn from real usage before enabling paid plans.</p>
+              <summary>What is included in the Free plan?</summary>
+              <p>The Free plan supports PDFs up to 10 MB and 10 pages, with up to 3 OCR pages per document. You can use the core cleanup workflow without creating an account.</p>
+            </details>
+            <details className="faq-item">
+              <summary>When can I subscribe to Pro?</summary>
+              <p>Pro is planned at $7.99 per month or $59.99 per year. Checkout is not available yet while payment-provider verification and integration testing are completed.</p>
             </details>
             <details className="faq-item">
               <summary>Does PDFBright upload every file?</summary>
