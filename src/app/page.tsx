@@ -407,8 +407,10 @@ export default function Home() {
         <div className="mx-auto flex max-w-6xl flex-col gap-3 px-5 py-7 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p>© 2026 PDFBright</p>
           <div className="flex flex-wrap gap-x-4 gap-y-2 font-medium">
+            <a className="footer-link" href="/terms">Terms</a>
             <a className="footer-link" href="/privacy">Privacy</a>
             <a className="footer-link" href="/security">Security</a>
+            <a className="footer-link" href="mailto:support@pdfbright.app">Support</a>
           </div>
           <p>Fix messy PDFs in one click.</p>
         </div>
