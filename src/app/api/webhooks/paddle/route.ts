@@ -9,6 +9,11 @@ import {
 } from "@/lib/billing/paddle";
 import { getSupabaseAdminClient } from "@/lib/server/supabase";
 import { syncSubscription } from "@/lib/billing/subscription";
+import {
+  claimWebhookEvent,
+  failWebhookEvent,
+  finishWebhookEvent,
+} from "@/lib/billing/webhook-events";
 
 export const runtime = "nodejs";
 
@@ -277,40 +282,23 @@ export async function POST(request: Request) {
   }
 
   try {
-    const admin = getSupabaseAdminClient();
     const occurredAt =
       payload.occurred_at && Number.isFinite(Date.parse(payload.occurred_at))
         ? payload.occurred_at
         : null;
 
-    const { data: claimed, error: claimError } = await admin.rpc(
-      "claim_billing_webhook_event",
-      {
-        p_provider: "paddle",
-        p_event_id: eventId,
-        p_event_type: eventType,
-        p_occurred_at: occurredAt,
-      },
-    );
+    const claim = await claimWebhookEvent({
+      provider: "paddle",
+      eventId,
+      eventType,
+      occurredAt,
+    });
 
-    if (claimError) throw claimError;
-
-    if (!claimed) {
-      const { data: existing, error: lookupError } = await admin
-        .from("billing_webhook_events")
-        .select("processing_status")
-        .eq("provider", "paddle")
-        .eq("event_id", eventId)
-        .maybeSingle();
-
-      if (lookupError) throw lookupError;
-
-      if (existing?.processing_status === "processed" || existing?.processing_status === "ignored") {
+    if (!claim.claimed) {
+      if (claim.reason === "already_handled") {
         return NextResponse.json({ received: true, duplicate: true });
       }
 
-      // An earlier delivery is still processing. A non-2xx response asks
-      // Paddle to retry rather than acknowledging work that may have stalled.
       return NextResponse.json(
         { error: "This webhook event is already being processed." },
         { status: 503 },
@@ -320,42 +308,19 @@ export async function POST(request: Request) {
     const response = await dispatchPaddleEvent(payload);
     const responseBody = await response.clone().json().catch(() => null);
     const ignored = response.ok && responseBody?.ignored === true;
-    const processingStatus = !response.ok ? "failed" : ignored ? "ignored" : "processed";
-    const errorMessage = !response.ok
-      ? `Webhook handler returned HTTP ${response.status}.`
-      : null;
 
-    const { error: updateError } = await admin
-      .from("billing_webhook_events")
-      .update({
-        processing_status: processingStatus,
-        processed_at: response.ok ? new Date().toISOString() : null,
-        error_message: errorMessage,
-      })
-      .eq("provider", "paddle")
-      .eq("event_id", eventId);
-
-    if (updateError) {
-      console.error("PDFBright webhook event ledger update failed", { eventId, updateError });
-      return NextResponse.json(
-        { error: "Webhook result could not be recorded." },
-        { status: 500 },
-      );
-    }
+    await finishWebhookEvent({
+      provider: "paddle",
+      eventId,
+      outcome: !response.ok ? "failed" : ignored ? "ignored" : "processed",
+      errorMessage: !response.ok ? `Webhook handler returned HTTP ${response.status}.` : null,
+    });
 
     return response;
   } catch (error) {
-    console.error("PDFBright Paddle webhook event claim failed", { eventId, error });
+    console.error("PDFBright Paddle webhook event processing failed", { eventId, error });
     try {
-      const admin = getSupabaseAdminClient();
-      await admin
-        .from("billing_webhook_events")
-        .update({
-          processing_status: "failed",
-          error_message: error instanceof Error ? error.message.slice(0, 1000) : "Unknown webhook error.",
-        })
-        .eq("provider", "paddle")
-        .eq("event_id", eventId);
+      await failWebhookEvent({ provider: "paddle", eventId, error });
     } catch (ledgerError) {
       console.error("PDFBright webhook failure could not be recorded", ledgerError);
     }
