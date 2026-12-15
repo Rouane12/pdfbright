@@ -281,6 +281,8 @@ export async function POST(request: Request) {
     );
   }
 
+  let claimedEvent = false;
+
   try {
     const occurredAt =
       payload.occurred_at && Number.isFinite(Date.parse(payload.occurred_at))
@@ -305,6 +307,7 @@ export async function POST(request: Request) {
       );
     }
 
+    claimedEvent = true;
     const response = await dispatchPaddleEvent(payload);
     const responseBody = await response.clone().json().catch(() => null);
     const ignored = response.ok && responseBody?.ignored === true;
@@ -319,10 +322,12 @@ export async function POST(request: Request) {
     return response;
   } catch (error) {
     console.error("PDFBright Paddle webhook event processing failed", { eventId, error });
-    try {
-      await failWebhookEvent({ provider: "paddle", eventId, error });
-    } catch (ledgerError) {
-      console.error("PDFBright webhook failure could not be recorded", ledgerError);
+    if (claimedEvent) {
+      try {
+        await failWebhookEvent({ provider: "paddle", eventId, error });
+      } catch (ledgerError) {
+        console.error("PDFBright webhook failure could not be recorded", ledgerError);
+      }
     }
     return NextResponse.json({ error: "Webhook processing failed." }, { status: 500 });
   }
