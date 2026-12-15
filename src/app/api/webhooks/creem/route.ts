@@ -205,7 +205,7 @@ export async function POST(request: Request) {
         console.error("PDFBright Creem webhook failure could not be recorded", ledgerError);
       }
     }
-    await captureServerException("webhook_creem", error, null, { step: eventType });
+    await captureServerException("webhook_subscription_sync", error, null, { step: `creem:${eventType}` });
     return NextResponse.json({ error: "Webhook processing failed." }, { status: 500 });
   }
 }
