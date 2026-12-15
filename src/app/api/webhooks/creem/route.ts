@@ -142,7 +142,7 @@ async function syncCanonicalSubscription(input: {
     status,
     currentPeriodEnd: periodEnd,
     scheduledChangeAction: scheduledCancellation ? "cancel" : null,
-    scheduledChangeAt: scheduledCancellation ? periodEnd ?? null : null,
+    scheduledChangeAt: scheduledCancellation ? periodEnd : null,
   });
 
   return { ignored: false as const, userId, plan };
