@@ -41,8 +41,23 @@ export function hasProAccess(status: string | null | undefined) {
   return normalized === "active" || normalized === "trialing" || normalized === "past_due";
 }
 
+export function hasSubscriptionProAccess(
+  provider: SubscriptionProvider | null | undefined,
+  status: string | null | undefined,
+  currentPeriodEnd: string | null | undefined,
+  now = Date.now(),
+) {
+  if (hasProAccess(status)) return true;
+  if (provider !== "creem" || normalizeSubscriptionStatus(status) !== "canceled") return false;
+  if (!currentPeriodEnd) return false;
+
+  const endTime = Date.parse(currentPeriodEnd);
+  return Number.isFinite(endTime) && endTime > now;
+}
+
 /**
  * Synchronizes provider subscription state and the cached profile plan.
+ * Missing period/scheduled-change fields preserve their last known values.
  * These are separate PostgREST writes, not a database transaction. Webhook
  * handlers must return a failure if either write fails so the provider retries.
  */
@@ -56,6 +71,33 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
   const status = normalizeSubscriptionStatus(input.status);
   const storedStatus = status === "unknown" ? input.status.trim().toLowerCase() : status;
 
+  const { data: existing, error: existingError } = await admin
+    .from("subscriptions")
+    .select("current_period_end, scheduled_change_action, scheduled_change_at")
+    .eq("provider", input.provider)
+    .eq("provider_subscription_id", input.subscriptionId)
+    .maybeSingle();
+
+  if (existingError) throw existingError;
+
+  const currentPeriodEnd =
+    input.currentPeriodEnd === undefined
+      ? existing?.current_period_end ?? null
+      : input.currentPeriodEnd;
+  const scheduledChangeAction =
+    input.scheduledChangeAction === undefined
+      ? existing?.scheduled_change_action ?? null
+      : input.scheduledChangeAction;
+  const scheduledChangeAt =
+    input.scheduledChangeAt === undefined
+      ? existing?.scheduled_change_at ?? null
+      : input.scheduledChangeAt;
+  const hasAccess = hasSubscriptionProAccess(
+    input.provider,
+    storedStatus,
+    currentPeriodEnd,
+  );
+
   const { error: subscriptionError } = await admin.from("subscriptions").upsert(
     {
       user_id: input.userId,
@@ -63,9 +105,9 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
       provider_customer_id: input.customerId,
       provider_subscription_id: input.subscriptionId,
       status: storedStatus,
-      current_period_end: input.currentPeriodEnd ?? null,
-      scheduled_change_action: input.scheduledChangeAction ?? null,
-      scheduled_change_at: input.scheduledChangeAt ?? null,
+      current_period_end: currentPeriodEnd,
+      scheduled_change_action: scheduledChangeAction,
+      scheduled_change_at: scheduledChangeAt,
       updated_at: now,
     },
     { onConflict: "user_id" },
@@ -76,12 +118,12 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
   const { error: profileError } = await admin
     .from("profiles")
     .update({
-      plan: hasProAccess(storedStatus) ? "pro" : "free",
+      plan: hasAccess ? "pro" : "free",
       updated_at: now,
     })
     .eq("user_id", input.userId);
 
   if (profileError) throw profileError;
 
-  return { status: storedStatus, plan: hasProAccess(storedStatus) ? "pro" : "free" } as const;
+  return { status: storedStatus, plan: hasAccess ? "pro" : "free" } as const;
 }
