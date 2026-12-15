@@ -238,6 +238,20 @@ async function handleSubscriptionEvent(payload: PaddleWebhookPayload) {
   }
 }
 
+async function dispatchPaddleEvent(payload: PaddleWebhookPayload) {
+  const eventType = payload.event_type;
+
+  if (eventType && transactionEvents.has(eventType)) {
+    return handleTransactionCompleted(payload);
+  }
+
+  if (eventType && subscriptionEvents.has(eventType)) {
+    return handleSubscriptionEvent(payload);
+  }
+
+  return NextResponse.json({ received: true, ignored: true });
+}
+
 export async function POST(request: Request) {
   const rawBody = await request.text();
   const signature = request.headers.get("paddle-signature");
@@ -253,18 +267,98 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid webhook payload." }, { status: 400 });
   }
 
-  const eventType = payload.event_type;
-  if (!eventType) {
-    return NextResponse.json({ received: true, ignored: true });
+  const eventId = payload.event_id?.trim();
+  const eventType = payload.event_type?.trim();
+  if (!eventId || !eventType) {
+    return NextResponse.json(
+      { error: "Webhook event_id and event_type are required." },
+      { status: 400 },
+    );
   }
 
-  if (transactionEvents.has(eventType)) {
-    return handleTransactionCompleted(payload);
-  }
+  try {
+    const admin = getSupabaseAdminClient();
+    const occurredAt =
+      payload.occurred_at && Number.isFinite(Date.parse(payload.occurred_at))
+        ? payload.occurred_at
+        : null;
 
-  if (subscriptionEvents.has(eventType)) {
-    return handleSubscriptionEvent(payload);
-  }
+    const { data: claimed, error: claimError } = await admin.rpc(
+      "claim_billing_webhook_event",
+      {
+        p_provider: "paddle",
+        p_event_id: eventId,
+        p_event_type: eventType,
+        p_occurred_at: occurredAt,
+      },
+    );
 
-  return NextResponse.json({ received: true, ignored: true });
+    if (claimError) throw claimError;
+
+    if (!claimed) {
+      const { data: existing, error: lookupError } = await admin
+        .from("billing_webhook_events")
+        .select("processing_status")
+        .eq("provider", "paddle")
+        .eq("event_id", eventId)
+        .maybeSingle();
+
+      if (lookupError) throw lookupError;
+
+      if (existing?.processing_status === "processed" || existing?.processing_status === "ignored") {
+        return NextResponse.json({ received: true, duplicate: true });
+      }
+
+      // An earlier delivery is still processing. A non-2xx response asks
+      // Paddle to retry rather than acknowledging work that may have stalled.
+      return NextResponse.json(
+        { error: "This webhook event is already being processed." },
+        { status: 503 },
+      );
+    }
+
+    const response = await dispatchPaddleEvent(payload);
+    const responseBody = await response.clone().json().catch(() => null);
+    const ignored = response.ok && responseBody?.ignored === true;
+    const processingStatus = !response.ok ? "failed" : ignored ? "ignored" : "processed";
+    const errorMessage = !response.ok
+      ? `Webhook handler returned HTTP ${response.status}.`
+      : null;
+
+    const { error: updateError } = await admin
+      .from("billing_webhook_events")
+      .update({
+        processing_status: processingStatus,
+        processed_at: response.ok ? new Date().toISOString() : null,
+        error_message: errorMessage,
+      })
+      .eq("provider", "paddle")
+      .eq("event_id", eventId);
+
+    if (updateError) {
+      console.error("PDFBright webhook event ledger update failed", { eventId, updateError });
+      return NextResponse.json(
+        { error: "Webhook result could not be recorded." },
+        { status: 500 },
+      );
+    }
+
+    return response;
+  } catch (error) {
+    console.error("PDFBright Paddle webhook event claim failed", { eventId, error });
+    try {
+      const admin = getSupabaseAdminClient();
+      await admin
+        .from("billing_webhook_events")
+        .update({
+          processing_status: "failed",
+          error_message: error instanceof Error ? error.message.slice(0, 1000) : "Unknown webhook error.",
+        })
+        .eq("provider", "paddle")
+        .eq("event_id", eventId);
+    } catch (ledgerError) {
+      console.error("PDFBright webhook failure could not be recorded", ledgerError);
+    }
+    return NextResponse.json({ error: "Webhook processing failed." }, { status: 500 });
+  }
 }
