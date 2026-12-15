@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 export type BillingPlan = "monthly" | "yearly";
 export type CreemEnvironment = "test" | "prod";
@@ -72,7 +72,7 @@ export async function createCreemCheckout(input: {
     method: "POST",
     body: JSON.stringify({
       product_id: getCreemProductId(input.plan),
-      request_id: `pdfbright_${input.userId}_${input.plan}_${crypto.randomUUID()}`,
+      request_id: `pdfbright_${input.userId}_${input.plan}_${randomUUID()}`,
       customer: { email: input.email },
       success_url: input.successUrl,
       metadata: { user_id: input.userId, plan: input.plan, app: "pdfbright" },
