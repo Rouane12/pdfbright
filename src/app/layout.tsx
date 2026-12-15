@@ -22,6 +22,7 @@ import "./m11-launch-fixes.css";
 
 const googleSiteVerification = process.env.GOOGLE_SITE_VERIFICATION?.trim();
 const billingEnabled = process.env.NEXT_PUBLIC_BILLING_ENABLED === "true";
+const paddleBillingSelected = process.env.BILLING_PROVIDER?.trim() !== "creem";
 const gaMeasurementId = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?.trim();
 const validGaMeasurementId =
   gaMeasurementId && /^G-[A-Z0-9]+$/i.test(gaMeasurementId) ? gaMeasurementId : null;
@@ -89,7 +90,7 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        {billingEnabled ? <PaddleCheckoutRuntime /> : null}
+        {billingEnabled && paddleBillingSelected ? <PaddleCheckoutRuntime /> : null}
         <ProductAnalytics />
         <GlobalSiteHeader />
         <div id="main-content" tabIndex={-1}>
