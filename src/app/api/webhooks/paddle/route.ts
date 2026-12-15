@@ -5,10 +5,10 @@ import {
 } from "@/lib/analytics/server";
 import {
   billingPlanForPriceId,
-  hasProAccess,
   verifyPaddleWebhookSignature,
 } from "@/lib/billing/paddle";
 import { getSupabaseAdminClient } from "@/lib/server/supabase";
+import { syncSubscription } from "@/lib/billing/subscription";
 
 export const runtime = "nodejs";
 
@@ -201,38 +201,20 @@ async function handleSubscriptionEvent(payload: PaddleWebhookPayload) {
       return NextResponse.json({ received: true, ignored: true });
     }
 
-    const admin = getSupabaseAdminClient();
     const scheduledChangeAction = data.scheduled_change?.action?.trim() || null;
     const scheduledChangeAt = data.scheduled_change?.effective_at ?? null;
     const periodEnd = data.next_billed_at ?? scheduledChangeAt ?? null;
-    const now = new Date().toISOString();
 
-    const { error: subscriptionError } = await admin.from("subscriptions").upsert(
-      {
-        user_id: userId,
-        provider: "paddle",
-        provider_customer_id: data.customer_id,
-        provider_subscription_id: data.id,
-        status: data.status,
-        current_period_end: periodEnd,
-        scheduled_change_action: scheduledChangeAction,
-        scheduled_change_at: scheduledChangeAt,
-        updated_at: now,
-      },
-      { onConflict: "user_id" },
-    );
-
-    if (subscriptionError) throw subscriptionError;
-
-    const { error: profileError } = await admin
-      .from("profiles")
-      .update({
-        plan: hasProAccess(data.status) ? "pro" : "free",
-        updated_at: now,
-      })
-      .eq("user_id", userId);
-
-    if (profileError) throw profileError;
+    await syncSubscription({
+      userId,
+      provider: "paddle",
+      customerId: data.customer_id,
+      subscriptionId: data.id,
+      status: data.status,
+      currentPeriodEnd: periodEnd,
+      scheduledChangeAction,
+      scheduledChangeAt,
+    });
 
     if (eventType === "subscription.canceled") {
       await captureServerAnalyticsEvent("subscription_cancelled", userId, {
