@@ -22,9 +22,9 @@ export default function TermsPage() {
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-600">Terms of Use</p>
         <h1 className="mt-4 text-4xl font-bold tracking-[-0.04em] sm:text-5xl">Simple terms for using PDFBright.</h1>
         <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">
-          These terms govern access to PDFBright, including the free browser-based cleanup workflow, optional PDFBright accounts, and any paid plan we may make available later.
+          These terms govern access to PDFBright, including its free browser-based PDF workflow, optional accounts, and paid features if and when subscriptions become available.
         </p>
-        <p className="mt-3 text-sm text-slate-500">Last updated: 16 September 2026</p>
+        <p className="mt-3 text-sm text-slate-500">Last updated: 15 December 2026</p>
 
         <div className="mt-10 space-y-5">
           <section className={sectionClass}>
@@ -43,8 +43,9 @@ export default function TermsPage() {
           </section>
 
           <section className={sectionClass}>
-            <h2 className="text-xl font-semibold tracking-tight">Early Access and future paid plans</h2>
-            <p className="mt-3 leading-7 text-slate-600">PDFBright is currently available as free Early Access. If paid plans are enabled later, pricing, billing frequency, payment provider details, cancellation terms, and any applicable refund information will be shown before purchase.</p>
+            <h2 className="text-xl font-semibold tracking-tight">Free and Pro plans</h2>
+            <p className="mt-3 leading-7 text-slate-600">PDFBright currently provides a Free plan. The website also describes a planned Pro subscription, but Pro checkout and paid subscriptions are not currently available. Displayed Pro pricing and feature allowances are informational and do not constitute an offer to purchase while checkout remains disabled.</p>
+            <p className="mt-3 leading-7 text-slate-600">Before paid subscriptions are enabled, PDFBright will make the applicable price, billing frequency, payment processor and merchant-of-record details, renewal and cancellation terms, and refund information available for review before purchase. No subscription payment should be made outside the official PDFBright checkout.</p>
           </section>
 
           <section className={sectionClass}>
