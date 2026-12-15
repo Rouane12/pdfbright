@@ -103,7 +103,7 @@ export default function RootLayout({
             <Link className="hover:text-slate-900" href="/terms">Terms of Use</Link>
             <Link className="hover:text-slate-900" href="/privacy">Privacy Policy</Link>
             <Link className="hover:text-slate-900" href="/security">Security</Link>
-            {billingEnabled ? <Link className="hover:text-slate-900" href="/refund-policy">Refund Policy</Link> : null}
+            <Link className="hover:text-slate-900" href="/refund-policy">Refund Policy</Link>
           </nav>
         </div>
       </body>
