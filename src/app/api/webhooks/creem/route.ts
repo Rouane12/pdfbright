@@ -216,6 +216,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid webhook signature." }, { status: 401 });
   }
 
+  // Preview currently shares the Production Supabase project. Fail closed here
+  // so Creem test events cannot write subscription or webhook-ledger records
+  // into the live database. Exercise lifecycle handling with mocked/local tests
+  // until Preview has an isolated database.
+  if (process.env.VERCEL_ENV === "preview") {
+    return NextResponse.json(
+      { error: "Webhook processing is disabled in Preview while it shares the Production database." },
+      { status: 503 },
+    );
+  }
+
   let event: CreemEvent;
   try {
     event = JSON.parse(rawBody) as CreemEvent;
