@@ -172,6 +172,7 @@ function BrighteningDemo() {
   );
 }
 
+// Vercel scopes these flags to the dedicated Preview branch; Production stays disabled.
 const showCreemTestCheckout =
   process.env.VERCEL_ENV === "preview" &&
   process.env.BILLING_ENABLED === "true" &&
