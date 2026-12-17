@@ -3,6 +3,7 @@ import "./cleanup.css";
 import "./brand-sections.css";
 import "./identity-v2.css";
 import { UploadDropzone } from "@/components/upload-dropzone";
+import { ProCheckoutButtons } from "@/components/pro-checkout-buttons";
 
 type FixIconKind = "straighten" | "rotate" | "ocr" | "blank" | "compress" | "normalize";
 
@@ -170,6 +171,12 @@ function BrighteningDemo() {
     </div>
   );
 }
+
+const showCreemTestCheckout =
+  process.env.VERCEL_ENV === "preview" &&
+  process.env.BILLING_ENABLED === "true" &&
+  process.env.BILLING_PROVIDER?.trim() === "creem" &&
+  process.env.CREEM_ENVIRONMENT?.trim() === "test";
 
 export default function Home() {
   return (
@@ -346,12 +353,23 @@ export default function Home() {
                 <li>Higher processing allowances for larger documents</li>
                 <li>Account-based Pro access</li>
               </ul>
-              <span className="button button--primary mt-6 inline-flex" aria-disabled="true">
-                Pro subscriptions coming soon
-              </span>
-              <p className="pricing-note">
-                Pro checkout is not available yet. We are completing payment-provider verification and testing before accepting subscriptions.
-              </p>
+              {showCreemTestCheckout ? (
+                <>
+                  <ProCheckoutButtons />
+                  <p className="pricing-note">
+                    Test Mode only. These buttons use Creem test products and cannot charge real customers.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <span className="button button--primary mt-6 inline-flex" aria-disabled="true">
+                    Pro subscriptions coming soon
+                  </span>
+                  <p className="pricing-note">
+                    Pro checkout is not available yet. We are completing payment integration testing before accepting subscriptions.
+                  </p>
+                </>
+              )}
             </article>
           </div>
           <p className="mx-auto mt-6 max-w-3xl text-center text-xs leading-5 text-slate-500">
