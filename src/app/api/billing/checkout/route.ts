@@ -101,12 +101,15 @@ export async function POST(request: Request) {
       .from("subscriptions")
       .select("status, provider_subscription_id")
       .eq("user_id", user.id)
+      .eq("provider", billingProvider)
       .maybeSingle();
 
     if (subscriptionError) {
       throw subscriptionError;
     }
 
+    // Subscription records from a different billing provider (including
+    // legacy test-mode records) must not block checkout with the selected provider.
     if (existingSubscription && hasProAccess(existingSubscription.status)) {
       return NextResponse.json(
         {
