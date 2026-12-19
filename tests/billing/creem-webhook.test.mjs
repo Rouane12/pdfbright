@@ -273,22 +273,24 @@ test("does not write when a canonical subscription cannot be mapped to a PDFBrig
 });
 
 
-test("subscription sync refuses to replace a different provider's existing user row", async () => {
+test("subscription sync treats Creem as the sole supported provider and reclaims legacy rows", async () => {
   const source = await readFile(new URL("../../src/lib/billing/subscription.ts", import.meta.url), "utf8");
 
-  assert.match(source, /\.eq\("user_id", input\.userId\)\s*\.maybeSingle\(\)/);
-  assert.match(source, /existing\.provider !== input\.provider/);
-  assert.match(source, /A deliberate provider migration is required/);
-  assert.match(source, /\.eq\("provider", input\.provider\)/);
+  assert.match(source, /export type SubscriptionProvider = "creem"/);
+  assert.match(source, /const replacingLegacyProvider = Boolean\(existing && existing\.provider !== "creem"\)/);
+  assert.match(source, /provider: "creem"/);
+  assert.match(source, /\.eq\("user_id", input\.userId\)\s*\.select\("user_id"\)/);
+  assert.doesNotMatch(source, /A deliberate provider migration is required/);
+  assert.doesNotMatch(source, /\.eq\("provider", input\.provider\)/);
   assert.doesNotMatch(source, /\.upsert\([\s\S]*?onConflict:\s*"user_id"/);
 });
 
-test("subscription sync uses guarded updates and inserts instead of cross-provider upserts", async () => {
+test("reclaiming a legacy subscription clears its old billing period and scheduled-change metadata", async () => {
   const source = await readFile(new URL("../../src/lib/billing/subscription.ts", import.meta.url), "utf8");
 
-  assert.match(source, /if \(existing\)\s*\{[\s\S]*?\.update\(/);
-  assert.match(source, /\.eq\("user_id", input\.userId\)\s*\.eq\("provider", input\.provider\)/);
+  assert.match(source, /replacingLegacyProvider\s*\?\s*null\s*:\s*existing\?\.current_period_end/);
+  assert.match(source, /replacingLegacyProvider\s*\?\s*null\s*:\s*existing\?\.scheduled_change_action/);
+  assert.match(source, /replacingLegacyProvider\s*\?\s*null\s*:\s*existing\?\.scheduled_change_at/);
   assert.match(source, /if \(!subscriptionError && !updatedRow\)/);
-  assert.match(source, /\.from\("subscriptions"\)\.insert\(/);
   assert.match(source, /if \(subscriptionError\) throw subscriptionError/);
 });
