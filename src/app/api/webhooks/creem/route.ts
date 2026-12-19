@@ -3,6 +3,7 @@ import { captureServerAnalyticsEvent, captureServerException } from "@/lib/analy
 import {
   creemPlanForProductId,
   getCreemSubscription,
+  normalizeCreemStatus,
   verifyCreemWebhookSignature,
 } from "@/lib/billing/creem";
 import { syncSubscription } from "@/lib/billing/subscription";
@@ -61,27 +62,6 @@ async function resolveUserId(subscriptionId: string, metadata?: Record<string, u
   return data?.user_id ?? null;
 }
 
-function normalizeCreemStatus(status: string | null | undefined, eventType: string) {
-  const normalized = status?.trim().toLowerCase();
-  if (normalized === "scheduled_cancel") return "active";
-  if (normalized === "unpaid") return "inactive";
-  if (normalized && ["active", "trialing", "past_due", "canceled", "paused", "inactive"].includes(normalized)) {
-    return normalized;
-  }
-
-  const eventFallback: Record<string, string> = {
-    "subscription.active": "active",
-    "subscription.paid": "active",
-    "subscription.trialing": "trialing",
-    "subscription.past_due": "past_due",
-    "subscription.unpaid": "inactive",
-    "subscription.canceled": "canceled",
-    "subscription.expired": "past_due",
-    "subscription.paused": "paused",
-    "subscription.scheduled_cancel": "active",
-  };
-  return eventFallback[eventType] ?? "unknown";
-}
 
 /**
  * Webhook payloads are notifications, not necessarily the latest state. Fetch
