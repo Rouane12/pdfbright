@@ -1,6 +1,6 @@
 import { getSupabaseAdminClient } from "@/lib/server/supabase";
 
-export type SubscriptionProvider = "paddle" | "creem";
+export type SubscriptionProvider = "creem";
 export type SubscriptionStatus =
   | "active"
   | "trialing"
@@ -56,10 +56,14 @@ export function hasSubscriptionProAccess(
 }
 
 /**
- * Synchronizes provider subscription state and the cached profile plan.
- * Missing period/scheduled-change fields preserve their last known values.
- * These are separate PostgREST writes, not a database transaction. Webhook
- * handlers must return a failure if either write fails so the provider retries.
+ * Synchronizes Creem subscription state and the cached profile plan.
+ * A legacy provider row is reclaimed by Creem on the next verified Creem
+ * webhook. Legacy period and scheduled-change fields are deliberately not
+ * carried into the new Creem subscription.
+ *
+ * The subscription and profile writes are separate PostgREST writes, not a
+ * database transaction. Webhook handlers must return a failure if either
+ * write fails so the provider retries.
  */
 export async function syncSubscription(input: SubscriptionSyncInput) {
   if (!input.userId.trim() || !input.customerId.trim() || !input.subscriptionId.trim()) {
@@ -71,11 +75,10 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
   const status = normalizeSubscriptionStatus(input.status);
   const storedStatus = status === "unknown" ? input.status.trim().toLowerCase() : status;
 
-  // A user can have only one subscription row in the current schema.
-  // Never let a webhook from a different provider take ownership of that row.
-  // This also makes a concurrent first-write safe: inserts race on the unique
-  // user_id constraint, and the losing provider receives an error instead of
-  // overwriting the winner.
+  // Creem is the sole supported billing provider. The unique user_id row may
+  // still belong to an abandoned provider from an earlier billing experiment.
+  // Reclaim that row instead of allowing stale provider metadata to block a
+  // valid Creem subscription.
   const { data: existing, error: existingError } = await admin
     .from("subscriptions")
     .select("provider, current_period_end, scheduled_change_action, scheduled_change_at")
@@ -83,23 +86,19 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
     .maybeSingle();
 
   if (existingError) throw existingError;
-  if (existing && existing.provider !== input.provider) {
-    throw new Error(
-      `Subscription provider conflict for user ${input.userId}: existing provider is ${existing.provider}; refusing to overwrite it with ${input.provider}. A deliberate provider migration is required.`,
-    );
-  }
 
+  const replacingLegacyProvider = Boolean(existing && existing.provider !== "creem");
   const currentPeriodEnd =
     input.currentPeriodEnd === undefined
-      ? existing?.current_period_end ?? null
+      ? replacingLegacyProvider ? null : existing?.current_period_end ?? null
       : input.currentPeriodEnd;
   const scheduledChangeAction =
     input.scheduledChangeAction === undefined
-      ? existing?.scheduled_change_action ?? null
+      ? replacingLegacyProvider ? null : existing?.scheduled_change_action ?? null
       : input.scheduledChangeAction;
   const scheduledChangeAt =
     input.scheduledChangeAt === undefined
-      ? existing?.scheduled_change_at ?? null
+      ? replacingLegacyProvider ? null : existing?.scheduled_change_at ?? null
       : input.scheduledChangeAt;
   const hasAccess = hasSubscriptionProAccess(
     input.provider,
@@ -112,6 +111,7 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
     const { data: updatedRow, error } = await admin
       .from("subscriptions")
       .update({
+        provider: "creem",
         provider_customer_id: input.customerId,
         provider_subscription_id: input.subscriptionId,
         status: storedStatus,
@@ -121,17 +121,16 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
         updated_at: now,
       })
       .eq("user_id", input.userId)
-      .eq("provider", input.provider)
       .select("user_id")
       .maybeSingle();
     subscriptionError = error;
     if (!subscriptionError && !updatedRow) {
-      throw new Error("Subscription provider changed during synchronization; refusing to overwrite it.");
+      throw new Error("Subscription row disappeared during Creem synchronization; refusing to update the profile.");
     }
   } else {
     const { error } = await admin.from("subscriptions").insert({
       user_id: input.userId,
-      provider: input.provider,
+      provider: "creem",
       provider_customer_id: input.customerId,
       provider_subscription_id: input.subscriptionId,
       status: storedStatus,
