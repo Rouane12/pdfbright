@@ -43,6 +43,29 @@ export function creemPlanForProductId(productId: string | null | undefined): Bil
   return null;
 }
 
+/** Normalize Creem's provider statuses and event-name fallbacks for local QA. */
+export function normalizeCreemStatus(status: string | null | undefined, eventType: string) {
+  const normalized = status?.trim().toLowerCase();
+  if (normalized === "scheduled_cancel") return "active";
+  if (normalized === "unpaid") return "inactive";
+  if (normalized && ["active", "trialing", "past_due", "canceled", "paused", "inactive"].includes(normalized)) {
+    return normalized;
+  }
+
+  const eventFallback: Record<string, string> = {
+    "subscription.active": "active",
+    "subscription.paid": "active",
+    "subscription.trialing": "trialing",
+    "subscription.past_due": "past_due",
+    "subscription.unpaid": "inactive",
+    "subscription.canceled": "canceled",
+    "subscription.expired": "past_due",
+    "subscription.paused": "paused",
+    "subscription.scheduled_cancel": "active",
+  };
+  return eventFallback[eventType] ?? "unknown";
+}
+
 type CreemErrorPayload = {
   message?: string;
   error?: string | { message?: string };
