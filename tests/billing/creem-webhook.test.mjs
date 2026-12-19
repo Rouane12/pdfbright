@@ -294,3 +294,11 @@ test("reclaiming a legacy subscription clears its old billing period and schedul
   assert.match(source, /if \(!subscriptionError && !updatedRow\)/);
   assert.match(source, /if \(subscriptionError\) throw subscriptionError/);
 });
+
+test("Paddle webhook endpoint is retired and acknowledges events without processing them", async () => {
+  const route = await readFile(new URL("../../src/app/api/webhooks/paddle/route.ts", import.meta.url), "utf8");
+
+  assert.match(route, /Paddle billing is no longer supported/);
+  assert.match(route, /ignored:\s*true/);
+  assert.doesNotMatch(route, /syncSubscription|claimWebhookEvent|captureServerAnalyticsEvent/);
+});
