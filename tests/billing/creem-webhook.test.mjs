@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { dispatchCreemEvent } from "../../src/lib/billing/creem-webhook.ts";
 
 import {
   creemPlanForProductId,
@@ -133,4 +134,140 @@ test("uses Creem canonical state before writing subscription changes", async () 
   assert.ok(canonicalFetch >= 0, "webhook must fetch provider's canonical subscription");
   assert.ok(subscriptionWrite > canonicalFetch, "local subscription sync must follow canonical provider lookup");
   assert.match(route, /scheduledChangeAction:\s*scheduledCancellation\s*\?\s*"cancel"/);
+});
+
+
+function createDispatchHarness(canonicalSubscription) {
+  const writes = [];
+  const analytics = [];
+  const lookups = [];
+  const deps = {
+    getSubscription: async (id) => {
+      lookups.push(id);
+      return { ...canonicalSubscription };
+    },
+    planForProductId: (id) => id === "monthly_test_product" ? "monthly" : id === "yearly_test_product" ? "yearly" : null,
+    normalizeStatus: (status, eventType) => normalizeCreemStatus(status, eventType),
+    resolveUserId: async () => "user_mock_123",
+    syncSubscription: async (input) => { writes.push(input); },
+    captureAnalytics: async (name, userId, properties) => { analytics.push({ name, userId, properties }); },
+    testMode: true,
+  };
+  return { deps, writes, analytics, lookups };
+}
+
+test("dispatches a completed checkout using canonical active subscription state", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_activation_123",
+    status: "active",
+    customer: { id: "cus_mock_123" },
+    product: { id: "monthly_test_product" },
+    metadata: { user_id: "user_mock_123" },
+    current_period_end_date: "2027-01-19T00:00:00.000Z",
+  });
+  const result = await dispatchCreemEvent({
+    eventType: "checkout.completed",
+    object: {
+      id: "checkout_123",
+      subscription: { id: "sub_activation_123", status: "incomplete" },
+      metadata: { user_id: "user_mock_123" },
+    },
+  }, harness.deps);
+
+  assert.deepEqual(result, { ignored: false });
+  assert.deepEqual(harness.lookups, ["sub_activation_123"]);
+  assert.equal(harness.writes.length, 1);
+  assert.equal(harness.writes[0].status, "active");
+  assert.equal(harness.writes[0].provider, "creem");
+  assert.equal(harness.writes[0].userId, "user_mock_123");
+  assert.equal(harness.analytics[0].name, "purchase_completed");
+});
+
+test("dispatches successful renewals and records renewal analytics", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_renewal_123",
+    status: "active",
+    customer: "cus_mock_123",
+    product: "yearly_test_product",
+    metadata: { user_id: "user_mock_123" },
+  });
+  await dispatchCreemEvent({
+    eventType: "subscription.paid",
+    object: { id: "sub_renewal_123", status: "past_due" },
+  }, harness.deps);
+
+  assert.equal(harness.writes.length, 1);
+  assert.equal(harness.writes[0].status, "active");
+  assert.equal(harness.analytics[0].name, "subscription_renewed");
+  assert.equal(harness.analytics[0].properties.plan, "yearly");
+});
+
+test("dispatches cancellations and removes Pro status in the canonical sync", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_cancel_123",
+    status: "canceled",
+    customer: "cus_mock_123",
+    product: "monthly_test_product",
+    metadata: { user_id: "user_mock_123" },
+  });
+  await dispatchCreemEvent({
+    eventType: "subscription.canceled",
+    object: { id: "sub_cancel_123", status: "active" },
+  }, harness.deps);
+
+  assert.equal(harness.writes[0].status, "canceled");
+  assert.equal(harness.analytics[0].name, "subscription_cancelled");
+});
+
+test("dispatches failed-payment state from canonical past-due subscription", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_past_due_123",
+    status: "past_due",
+    customer: "cus_mock_123",
+    product: "monthly_test_product",
+    metadata: { user_id: "user_mock_123" },
+  });
+  await dispatchCreemEvent({
+    eventType: "subscription.past_due",
+    object: { id: "sub_past_due_123", status: "active" },
+  }, harness.deps);
+
+  assert.equal(harness.writes[0].status, "past_due");
+  assert.equal(harness.analytics.length, 0);
+});
+
+test("preserves active access while recording a scheduled cancellation", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_scheduled_cancel_123",
+    status: "scheduled_cancel",
+    customer: "cus_mock_123",
+    product: "monthly_test_product",
+    metadata: { user_id: "user_mock_123" },
+    current_period_end_date: "2027-01-19T00:00:00.000Z",
+  });
+  await dispatchCreemEvent({
+    eventType: "subscription.scheduled_cancel",
+    object: { id: "sub_scheduled_cancel_123" },
+  }, harness.deps);
+
+  assert.equal(harness.writes[0].status, "active");
+  assert.equal(harness.writes[0].scheduledChangeAction, "cancel");
+  assert.equal(harness.writes[0].scheduledChangeAt, "2027-01-19T00:00:00.000Z");
+});
+
+test("does not write when a canonical subscription cannot be mapped to a PDFBright plan", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_unmapped_123",
+    status: "active",
+    customer: "cus_mock_123",
+    product: "unrecognized_product",
+    metadata: { user_id: "user_mock_123" },
+  });
+  const result = await dispatchCreemEvent({
+    eventType: "subscription.active",
+    object: { id: "sub_unmapped_123" },
+  }, harness.deps);
+
+  assert.deepEqual(result, { ignored: true });
+  assert.equal(harness.writes.length, 0);
 });
