@@ -107,7 +107,7 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
     currentPeriodEnd,
   );
 
-  let subscriptionError;
+  let subscriptionError: unknown = null;
   if (existing) {
     const { data: updatedRow, error } = await admin
       .from("subscriptions")
@@ -142,7 +142,7 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
     });
     subscriptionError = error;
   }
-
+  if (subscriptionError) throw subscriptionError;
 
   const { error: profileError } = await admin
     .from("profiles")
