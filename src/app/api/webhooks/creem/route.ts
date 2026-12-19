@@ -9,6 +9,7 @@ import {
 import { syncSubscription } from "@/lib/billing/subscription";
 import { claimWebhookEvent, failWebhookEvent, finishWebhookEvent } from "@/lib/billing/webhook-events";
 import { getSupabaseAdminClient } from "@/lib/server/supabase";
+import { dispatchCreemEvent as dispatchCreemEventWithDependencies } from "@/lib/billing/creem-webhook";
 
 export const runtime = "nodejs";
 
@@ -237,7 +238,15 @@ export async function POST(request: Request) {
     }
 
     claimed = true;
-    const result = await dispatchCreemEvent(event);
+    const result = await dispatchCreemEventWithDependencies(event, {
+      getSubscription: getCreemSubscription,
+      planForProductId: creemPlanForProductId,
+      normalizeStatus: normalizeCreemStatus,
+      resolveUserId,
+      syncSubscription,
+      captureAnalytics: captureServerAnalyticsEvent,
+      testMode: process.env.CREEM_ENVIRONMENT !== "prod",
+    });
     await finishWebhookEvent({
       provider: "creem",
       eventId,
