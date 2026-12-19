@@ -17,7 +17,8 @@
     "qa:corpus": "node scripts/generate-qa-corpus.mjs && node scripts/validate-qa-corpus.mjs",
     "qa:e2e": "playwright test",
     "qa": "npm run qa:source && npm run qa:corpus",
-    "check": "npm run lint && npm run typecheck && npm run qa && npm run build"
+    "check": "npm run lint && npm run typecheck && npm run qa && npm run build",
+    "test:billing": "node --experimental-strip-types --test tests/billing/*.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.0.0",
