@@ -10,6 +10,7 @@ import { syncSubscription } from "@/lib/billing/subscription";
 import { claimWebhookEvent, failWebhookEvent, finishWebhookEvent } from "@/lib/billing/webhook-events";
 import { getSupabaseAdminClient } from "@/lib/server/supabase";
 import { dispatchCreemEvent as dispatchCreemEventWithDependencies } from "@/lib/billing/creem-webhook";
+import type { ServerAnalyticsEventName } from "@/lib/analytics/server";
 
 export const runtime = "nodejs";
 
@@ -244,7 +245,13 @@ export async function POST(request: Request) {
       normalizeStatus: normalizeCreemStatus,
       resolveUserId,
       syncSubscription,
-      captureAnalytics: captureServerAnalyticsEvent,
+      captureAnalytics: async (name, userId, properties) => {
+        await captureServerAnalyticsEvent(
+          name as ServerAnalyticsEventName,
+          userId,
+          properties as Record<string, string | number | boolean | null | undefined>,
+        );
+      },
       testMode: process.env.CREEM_ENVIRONMENT !== "prod",
     });
     await finishWebhookEvent({
