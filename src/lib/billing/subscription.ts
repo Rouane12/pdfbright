@@ -71,14 +71,23 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
   const status = normalizeSubscriptionStatus(input.status);
   const storedStatus = status === "unknown" ? input.status.trim().toLowerCase() : status;
 
+  // A user can have only one subscription row in the current schema.
+  // Never let a webhook from a different provider take ownership of that row.
+  // This also makes a concurrent first-write safe: inserts race on the unique
+  // user_id constraint, and the losing provider receives an error instead of
+  // overwriting the winner.
   const { data: existing, error: existingError } = await admin
     .from("subscriptions")
-    .select("current_period_end, scheduled_change_action, scheduled_change_at")
-    .eq("provider", input.provider)
-    .eq("provider_subscription_id", input.subscriptionId)
+    .select("provider, current_period_end, scheduled_change_action, scheduled_change_at")
+    .eq("user_id", input.userId)
     .maybeSingle();
 
   if (existingError) throw existingError;
+  if (existing && existing.provider !== input.provider) {
+    throw new Error(
+      `Subscription provider conflict for user ${input.userId}: existing provider is ${existing.provider}; refusing to overwrite it with ${input.provider}. A deliberate provider migration is required.`,
+    );
+  }
 
   const currentPeriodEnd =
     input.currentPeriodEnd === undefined
@@ -98,8 +107,29 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
     currentPeriodEnd,
   );
 
-  const { error: subscriptionError } = await admin.from("subscriptions").upsert(
-    {
+  let subscriptionError;
+  if (existing) {
+    const { data: updatedRow, error } = await admin
+      .from("subscriptions")
+      .update({
+        provider_customer_id: input.customerId,
+        provider_subscription_id: input.subscriptionId,
+        status: storedStatus,
+        current_period_end: currentPeriodEnd,
+        scheduled_change_action: scheduledChangeAction,
+        scheduled_change_at: scheduledChangeAt,
+        updated_at: now,
+      })
+      .eq("user_id", input.userId)
+      .eq("provider", input.provider)
+      .select("user_id")
+      .maybeSingle();
+    subscriptionError = error;
+    if (!subscriptionError && !updatedRow) {
+      throw new Error("Subscription provider changed during synchronization; refusing to overwrite it.");
+    }
+  } else {
+    const { error } = await admin.from("subscriptions").insert({
       user_id: input.userId,
       provider: input.provider,
       provider_customer_id: input.customerId,
@@ -109,11 +139,10 @@ export async function syncSubscription(input: SubscriptionSyncInput) {
       scheduled_change_action: scheduledChangeAction,
       scheduled_change_at: scheduledChangeAt,
       updated_at: now,
-    },
-    { onConflict: "user_id" },
-  );
+    });
+    subscriptionError = error;
+  }
 
-  if (subscriptionError) throw subscriptionError;
 
   const { error: profileError } = await admin
     .from("profiles")
