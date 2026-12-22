@@ -274,7 +274,7 @@ test("does not write when a canonical subscription cannot be mapped to a PDFBrig
 
 
 test("subscription sync treats Creem as the sole supported provider and reclaims legacy rows", async () => {
-  const source = await readFile(new URL("../../src/lib/billing/subscription.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../../src/lib/billing/subscription-sync-core.ts", import.meta.url), "utf8");
 
   assert.match(source, /export type SubscriptionProvider = "creem"/);
   assert.match(source, /const replacingLegacyProvider = Boolean\(existing && existing\.provider !== "creem"\)/);
@@ -286,7 +286,7 @@ test("subscription sync treats Creem as the sole supported provider and reclaims
 });
 
 test("reclaiming a legacy subscription clears its old billing period and scheduled-change metadata", async () => {
-  const source = await readFile(new URL("../../src/lib/billing/subscription.ts", import.meta.url), "utf8");
+  const source = await readFile(new URL("../../src/lib/billing/subscription-sync-core.ts", import.meta.url), "utf8");
 
   assert.match(source, /replacingLegacyProvider\s*\?\s*null\s*:\s*existing\?\.current_period_end/);
   assert.match(source, /replacingLegacyProvider\s*\?\s*null\s*:\s*existing\?\.scheduled_change_action/);
