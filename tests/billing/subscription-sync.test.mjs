@@ -6,6 +6,7 @@ function createDatabaseHarness() {
   const subscriptions = new Map();
   const profiles = new Map();
   let failProfileUpdate = false;
+  let replaceBeforeNextUpdate = false;
 
   const client = {
     from(table) {
@@ -36,10 +37,11 @@ function createDatabaseHarness() {
           },
           update(values) {
             let userId;
+            const filters = {};
             return {
               eq(column, value) {
-                assert.equal(column, "user_id");
-                userId = value;
+                if (column === "user_id") userId = value;
+                else filters[column] = value;
                 return this;
               },
               select() {
@@ -47,6 +49,15 @@ function createDatabaseHarness() {
                   async maybeSingle() {
                     const row = subscriptions.get(userId);
                     if (!row) return { data: null, error: null };
+                    if (replaceBeforeNextUpdate) {
+                      replaceBeforeNextUpdate = false;
+                      row.provider = "creem";
+                      row.provider_subscription_id = "sub_concurrent_new";
+                      row.status = "active";
+                    }
+                    if (Object.entries(filters).some(([key, value]) => row[key] !== value)) {
+                      return { data: null, error: null };
+                    }
                     Object.assign(row, values);
                     return { data: { user_id: userId }, error: null };
                   },
@@ -93,6 +104,7 @@ function createDatabaseHarness() {
     subscriptions,
     profiles,
     failNextProfileUpdate() { failProfileUpdate = true; },
+    replaceBeforeNextUpdate() { replaceBeforeNextUpdate = true; },
   };
 }
 
@@ -228,5 +240,38 @@ test("a completed checkout may intentionally replace the user's existing Creem s
 
   assert.deepEqual(result, { status: "active", plan: "pro" });
   assert.equal(db.subscriptions.get(activeInput.userId).provider_subscription_id, "sub_new");
+  assert.equal(db.profiles.get(activeInput.userId).plan, "pro");
+});
+
+
+test("compare-and-swap prevents an in-flight old webhook from overwriting a concurrent replacement", async () => {
+  const db = createDatabaseHarness();
+  db.subscriptions.set(activeInput.userId, {
+    user_id: activeInput.userId,
+    provider: "creem",
+    provider_subscription_id: "sub_old",
+    status: "active",
+    current_period_end: null,
+  });
+  db.profiles.set(activeInput.userId, { plan: "pro" });
+  db.replaceBeforeNextUpdate();
+
+  await assert.rejects(
+    syncSubscriptionWithClient(db.client, {
+      ...activeInput,
+      subscriptionId: "sub_old",
+      status: "canceled",
+    }),
+    /row disappeared during Creem synchronization/,
+  );
+
+  const retry = await syncSubscriptionWithClient(db.client, {
+    ...activeInput,
+    subscriptionId: "sub_old",
+    status: "canceled",
+  });
+  assert.deepEqual(retry, { ignored: true, reason: "stale_subscription" });
+  assert.equal(db.subscriptions.get(activeInput.userId).provider_subscription_id, "sub_concurrent_new");
+  assert.equal(db.subscriptions.get(activeInput.userId).status, "active");
   assert.equal(db.profiles.get(activeInput.userId).plan, "pro");
 });
