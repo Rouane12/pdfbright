@@ -17,11 +17,14 @@ export type SubscriptionSyncInput = {
   currentPeriodEnd?: string | null;
   scheduledChangeAction?: string | null;
   scheduledChangeAt?: string | null;
+  /** Only a completed checkout may replace an existing Creem subscription. */
+  allowReplacement?: boolean;
 };
 
 type QueryResult<T> = { data: T | null; error: unknown | null };
 type ExistingSubscription = {
   provider: string;
+  provider_subscription_id: string | null;
   current_period_end: string | null;
   scheduled_change_action: string | null;
   scheduled_change_at: string | null;
@@ -103,11 +106,20 @@ export async function syncSubscriptionWithClient(
 
   const { data: existing, error: existingError } = await admin
     .from("subscriptions")
-    .select("provider, current_period_end, scheduled_change_action, scheduled_change_at")
+    .select("provider, provider_subscription_id, current_period_end, scheduled_change_action, scheduled_change_at")
     .eq("user_id", input.userId)
     .maybeSingle();
 
   if (existingError) throw existingError;
+
+  if (
+    existing?.provider === "creem" &&
+    existing.provider_subscription_id &&
+    existing.provider_subscription_id !== input.subscriptionId &&
+    input.allowReplacement !== true
+  ) {
+    return { ignored: true, reason: "stale_subscription" } as const;
+  }
 
   const replacingLegacyProvider = Boolean(existing && existing.provider !== "creem");
   const currentPeriodEnd =
