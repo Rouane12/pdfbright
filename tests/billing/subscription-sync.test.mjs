@@ -275,3 +275,30 @@ test("compare-and-swap prevents an in-flight old webhook from overwriting a conc
   assert.equal(db.subscriptions.get(activeInput.userId).status, "active");
   assert.equal(db.profiles.get(activeInput.userId).plan, "pro");
 });
+
+
+test("missing provider period dates preserve the stored paid-through date and access state", async () => {
+  const db = createDatabaseHarness();
+  db.subscriptions.set(activeInput.userId, {
+    user_id: activeInput.userId,
+    provider: "creem",
+    provider_subscription_id: activeInput.subscriptionId,
+    status: "active",
+    current_period_end: "2099-01-01T00:00:00.000Z",
+    scheduled_change_action: "cancel",
+    scheduled_change_at: "2099-01-01T00:00:00.000Z",
+  });
+
+  await syncSubscriptionWithClient(db.client, {
+    ...activeInput,
+    status: "canceled",
+    currentPeriodEnd: undefined,
+    scheduledChangeAction: null,
+    scheduledChangeAt: null,
+  });
+
+  const row = db.subscriptions.get(activeInput.userId);
+  assert.equal(row.current_period_end, "2099-01-01T00:00:00.000Z");
+  assert.equal(row.status, "canceled");
+  assert.equal(db.profiles.get(activeInput.userId).plan, "pro");
+});
