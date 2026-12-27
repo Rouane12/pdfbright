@@ -83,8 +83,8 @@ async function syncCanonicalSubscription(
   }
 
   const periodEnd = subscription.current_period_end_date ?? undefined;
-  const scheduledCancellation =
-    rawStatus === "scheduled_cancel" || input.eventType === "subscription.scheduled_cancel";
+  // The fetched provider snapshot is authoritative; the notification type may be stale.
+  const scheduledCancellation = rawStatus === "scheduled_cancel";
 
   const syncResult = await deps.syncSubscription({
     userId,
