@@ -344,7 +344,7 @@ test("reactivation restores Pro when canonical Creem state becomes active after 
   assert.equal(writes.length, 2);
   assert.equal(writes.at(-1).status, "active");
   assert.equal(writes.at(-1).subscriptionId, "sub_reactivated_123");
-  assert.deepEqual(analytics, ["subscription_cancelled", "subscription_cancelled"]);
+  assert.deepEqual(analytics, ["subscription_cancelled"]);
 });
 
 test("a delayed renewal notification cannot reactivate a subscription still canceled at Creem", async () => {
