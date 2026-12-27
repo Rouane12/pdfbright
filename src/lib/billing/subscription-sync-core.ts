@@ -30,19 +30,20 @@ type ExistingSubscription = {
   scheduled_change_at: string | null;
 };
 
+type SubscriptionUpdateQuery = {
+  eq(column: string, value: string): SubscriptionUpdateQuery;
+  select(columns: string): {
+    maybeSingle(): Promise<QueryResult<{ user_id: string }>>;
+  };
+};
+
 type SubscriptionTable = {
   select(columns: string): {
     eq(column: string, value: string): {
       maybeSingle(): Promise<QueryResult<ExistingSubscription>>;
     };
   };
-  update(values: Record<string, unknown>): {
-    eq(column: string, value: string): {
-      select(columns: string): {
-        maybeSingle(): Promise<QueryResult<{ user_id: string }>>;
-      };
-    };
-  };
+  update(values: Record<string, unknown>): SubscriptionUpdateQuery;
   insert(values: Record<string, unknown>): PromiseLike<{ error: unknown | null }>;
 };
 
@@ -142,7 +143,7 @@ export async function syncSubscriptionWithClient(
 
   let subscriptionError: unknown = null;
   if (existing) {
-    const { data: updatedRow, error } = await admin
+    let updateQuery = admin
       .from("subscriptions")
       .update({
         provider: "creem",
@@ -154,7 +155,15 @@ export async function syncSubscriptionWithClient(
         scheduled_change_at: scheduledChangeAt,
         updated_at: now,
       })
-      .eq("user_id", input.userId)
+      .eq("user_id", input.userId);
+
+    // Compare-and-swap the row we inspected. If another webhook replaced it
+    // after our read, this update affects no row and the retry re-evaluates state.
+    updateQuery = existing.provider_subscription_id
+      ? updateQuery.eq("provider_subscription_id", existing.provider_subscription_id)
+      : updateQuery.eq("provider", existing.provider);
+
+    const { data: updatedRow, error } = await updateQuery
       .select("user_id")
       .maybeSingle();
     subscriptionError = error;
