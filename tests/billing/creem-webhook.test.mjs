@@ -362,5 +362,5 @@ test("a delayed renewal notification cannot reactivate a subscription still canc
   }, harness.deps);
 
   assert.equal(harness.writes[0].status, "canceled");
-  assert.equal(harness.analytics[0].name, "subscription_renewed");
+  assert.equal(harness.analytics.length, 0);
 });
