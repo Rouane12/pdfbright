@@ -24,6 +24,7 @@ function createDatabaseHarness() {
                 return {
                   data: row ? {
                     provider: row.provider,
+                    provider_subscription_id: row.provider_subscription_id ?? null,
                     current_period_end: row.current_period_end ?? null,
                     scheduled_change_action: row.scheduled_change_action ?? null,
                     scheduled_change_at: row.scheduled_change_at ?? null,
@@ -180,4 +181,52 @@ test("canceled subscriptions retain Pro only until their canonical paid-through 
     currentPeriodEnd: "2000-01-01T00:00:00.000Z",
   });
   assert.equal(db.profiles.get(activeInput.userId).plan, "free");
+});
+
+
+test("a delayed event from a replaced Creem subscription cannot overwrite the current subscription or profile", async () => {
+  const db = createDatabaseHarness();
+  db.subscriptions.set(activeInput.userId, {
+    user_id: activeInput.userId,
+    provider: "creem",
+    provider_customer_id: "cus_new",
+    provider_subscription_id: "sub_new",
+    status: "active",
+    current_period_end: "2027-05-01T00:00:00.000Z",
+  });
+  db.profiles.set(activeInput.userId, { plan: "pro" });
+
+  const result = await syncSubscriptionWithClient(db.client, {
+    ...activeInput,
+    subscriptionId: "sub_old",
+    customerId: "cus_old",
+    status: "canceled",
+    currentPeriodEnd: "2026-01-01T00:00:00.000Z",
+  });
+
+  assert.deepEqual(result, { ignored: true, reason: "stale_subscription" });
+  assert.equal(db.subscriptions.get(activeInput.userId).provider_subscription_id, "sub_new");
+  assert.equal(db.subscriptions.get(activeInput.userId).status, "active");
+  assert.equal(db.profiles.get(activeInput.userId).plan, "pro");
+});
+
+test("a completed checkout may intentionally replace the user's existing Creem subscription", async () => {
+  const db = createDatabaseHarness();
+  db.subscriptions.set(activeInput.userId, {
+    user_id: activeInput.userId,
+    provider: "creem",
+    provider_subscription_id: "sub_old",
+    status: "canceled",
+    current_period_end: null,
+  });
+
+  const result = await syncSubscriptionWithClient(db.client, {
+    ...activeInput,
+    subscriptionId: "sub_new",
+    allowReplacement: true,
+  });
+
+  assert.deepEqual(result, { status: "active", plan: "pro" });
+  assert.equal(db.subscriptions.get(activeInput.userId).provider_subscription_id, "sub_new");
+  assert.equal(db.profiles.get(activeInput.userId).plan, "pro");
 });
