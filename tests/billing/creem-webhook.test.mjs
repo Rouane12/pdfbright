@@ -364,3 +364,24 @@ test("a delayed renewal notification cannot reactivate a subscription still canc
   assert.equal(harness.writes[0].status, "canceled");
   assert.equal(harness.analytics.length, 0);
 });
+
+
+test("a delayed scheduled-cancellation notification cannot schedule cancellation after canonical reactivation", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_stale_scheduled_cancel_123",
+    status: "active",
+    customer: "cus_mock_123",
+    product: "monthly_test_product",
+    metadata: { user_id: "user_mock_123" },
+    current_period_end_date: "2027-03-19T00:00:00.000Z",
+  });
+
+  await dispatchCreemEvent({
+    eventType: "subscription.scheduled_cancel",
+    object: { id: "sub_stale_scheduled_cancel_123", status: "scheduled_cancel" },
+  }, harness.deps);
+
+  assert.equal(harness.writes[0].status, "active");
+  assert.equal(harness.writes[0].scheduledChangeAction, null);
+  assert.equal(harness.writes[0].scheduledChangeAt, null);
+});
