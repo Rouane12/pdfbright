@@ -303,3 +303,64 @@ test("Paddle webhook endpoint is retired and acknowledges events without process
   assert.match(route, /ignored:\s*true/);
   assert.doesNotMatch(route, /syncSubscription|claimWebhookEvent|captureServerAnalyticsEvent/);
 });
+
+
+test("reactivation restores Pro when canonical Creem state becomes active after cancellation", async () => {
+  let canonicalStatus = "canceled";
+  const writes = [];
+  const analytics = [];
+  const deps = {
+    getSubscription: async () => ({
+      id: "sub_reactivated_123",
+      status: canonicalStatus,
+      customer: "cus_mock_123",
+      product: "monthly_test_product",
+      metadata: { user_id: "user_mock_123" },
+      current_period_end_date: "2027-02-19T00:00:00.000Z",
+    }),
+    planForProductId: () => "monthly",
+    normalizeStatus: (status, eventType) => normalizeCreemStatus(status, eventType),
+    resolveUserId: async () => "user_mock_123",
+    syncSubscription: async (input) => { writes.push(input); },
+    captureAnalytics: async (name) => { analytics.push(name); },
+    testMode: true,
+  };
+
+  // First notification: cancellation is genuinely the provider's current state.
+  await dispatchCreemEvent({
+    eventType: "subscription.canceled",
+    object: { id: "sub_reactivated_123", status: "canceled" },
+  }, deps);
+  assert.equal(writes.at(-1).status, "canceled");
+
+  // The provider later reactivates the same subscription. Even if the
+  // notification payload is stale, canonical provider state wins.
+  canonicalStatus = "active";
+  await dispatchCreemEvent({
+    eventType: "subscription.canceled",
+    object: { id: "sub_reactivated_123", status: "canceled" },
+  }, deps);
+
+  assert.equal(writes.length, 2);
+  assert.equal(writes.at(-1).status, "active");
+  assert.equal(writes.at(-1).subscriptionId, "sub_reactivated_123");
+  assert.deepEqual(analytics, ["subscription_cancelled", "subscription_cancelled"]);
+});
+
+test("a delayed renewal notification cannot reactivate a subscription still canceled at Creem", async () => {
+  const harness = createDispatchHarness({
+    id: "sub_stale_renewal_123",
+    status: "canceled",
+    customer: "cus_mock_123",
+    product: "monthly_test_product",
+    metadata: { user_id: "user_mock_123" },
+  });
+
+  await dispatchCreemEvent({
+    eventType: "subscription.paid",
+    object: { id: "sub_stale_renewal_123", status: "active" },
+  }, harness.deps);
+
+  assert.equal(harness.writes[0].status, "canceled");
+  assert.equal(harness.analytics[0].name, "subscription_renewed");
+});
