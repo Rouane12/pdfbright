@@ -107,7 +107,7 @@ async function syncCanonicalSubscription(
     return { ignored: true as const };
   }
 
-  return { ignored: false as const, userId, plan };
+  return { ignored: false as const, userId, plan, status };
 }
 
 /** Dispatch a verified Creem event using injected dependencies for isolated lifecycle tests. */
@@ -152,14 +152,14 @@ export async function dispatchCreemEvent(
   }, deps);
   if (result.ignored) return result;
 
-  if (type === "subscription.canceled") {
+  if (type === "subscription.canceled" && result.status === "canceled") {
     await deps.captureAnalytics("subscription_cancelled", result.userId, {
       billing_provider: "creem",
       plan: result.plan,
       test_mode: deps.testMode,
     });
   }
-  if (type === "subscription.paid") {
+  if (type === "subscription.paid" && result.status === "active") {
     await deps.captureAnalytics("subscription_renewed", result.userId, {
       billing_provider: "creem",
       plan: result.plan,
