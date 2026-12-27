@@ -37,6 +37,7 @@ export type CreemWebhookDependencies = {
     currentPeriodEnd?: string;
     scheduledChangeAction: "cancel" | null;
     scheduledChangeAt: string | null;
+    allowReplacement?: boolean;
   }) => Promise<unknown>;
   captureAnalytics: (name: string, userId: string, properties: Record<string, unknown>) => Promise<unknown>;
   testMode: boolean;
@@ -85,7 +86,7 @@ async function syncCanonicalSubscription(
   const scheduledCancellation =
     rawStatus === "scheduled_cancel" || input.eventType === "subscription.scheduled_cancel";
 
-  await deps.syncSubscription({
+  const syncResult = await deps.syncSubscription({
     userId,
     provider: "creem",
     customerId,
@@ -94,7 +95,17 @@ async function syncCanonicalSubscription(
     currentPeriodEnd: periodEnd,
     scheduledChangeAction: scheduledCancellation ? "cancel" : null,
     scheduledChangeAt: scheduledCancellation ? periodEnd ?? null : null,
+    allowReplacement: input.eventType === "checkout.completed",
   });
+
+  if (
+    syncResult &&
+    typeof syncResult === "object" &&
+    "ignored" in syncResult &&
+    syncResult.ignored === true
+  ) {
+    return { ignored: true as const };
+  }
 
   return { ignored: false as const, userId, plan };
 }
