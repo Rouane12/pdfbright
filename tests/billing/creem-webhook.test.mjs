@@ -279,7 +279,8 @@ test("subscription sync treats Creem as the sole supported provider and reclaims
   assert.match(source, /export type SubscriptionProvider = "creem"/);
   assert.match(source, /const replacingLegacyProvider = Boolean\(existing && existing\.provider !== "creem"\)/);
   assert.match(source, /provider: "creem"/);
-  assert.match(source, /\.eq\("user_id", input\.userId\)\s*\.select\("user_id"\)/);
+  assert.match(source, /\.eq\("user_id", input\.userId\)/);
+  assert.match(source, /\.eq\("provider_subscription_id", existing\.provider_subscription_id\)/);
   assert.doesNotMatch(source, /A deliberate provider migration is required/);
   assert.doesNotMatch(source, /\.eq\("provider", input\.provider\)/);
   assert.doesNotMatch(source, /\.upsert\([\s\S]*?onConflict:\s*"user_id"/);
