@@ -38,9 +38,8 @@ function formatSubscriptionDate(value: string | null) {
   }).format(date);
 }
 
-export function AccountPanel() {
+export function AccountPanel({ billingEnabled }: { billingEnabled: boolean }) {
   const router = useRouter();
-  const billingEnabled = process.env.NEXT_PUBLIC_BILLING_ENABLED === "true";
   const searchParams = useSearchParams();
   const [account, setAccount] = useState<AccountState | null>(null);
   const [loading, setLoading] = useState(true);
