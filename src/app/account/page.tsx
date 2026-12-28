@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 export default function AccountPage() {
   return (
     <Suspense fallback={<main className="account-shell account-shell--loading" aria-busy="true"><p>Opening your PDFBright account…</p></main>}>
-      <AccountPanel />
+      <AccountPanel billingEnabled={process.env.BILLING_ENABLED === "true"} />
     </Suspense>
   );
 }
