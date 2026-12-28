@@ -4,13 +4,9 @@ import {
   captureServerException,
 } from "@/lib/analytics/server";
 import {
-  createPaddleCheckout,
-  getPaddleEnvironment,
-  type BillingPlan,
-} from "@/lib/billing/paddle";
-import {
   createCreemCheckout,
   getCreemEnvironment,
+  type BillingPlan,
 } from "@/lib/billing/creem";
 import { hasProAccess } from "@/lib/billing/subscription";
 import {
@@ -83,16 +79,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Choose a valid PDFBright Pro plan." }, { status: 400 });
     }
 
-    const billingProvider = process.env.BILLING_PROVIDER?.trim() === "creem" ? "creem" : "paddle";
-    const testMode = billingProvider === "creem"
-      ? getCreemEnvironment() === "test"
-      : getPaddleEnvironment() === "sandbox";
+    const testMode = getCreemEnvironment() === "test";
 
     await captureServerAnalyticsEvent("pricing_cta_clicked", user.id, {
       plan: body.plan,
       placement: "pricing",
       test_mode: testMode,
-      billing_provider: billingProvider,
+      billing_provider: "creem",
     });
 
     stage = "subscription_lookup";
@@ -101,7 +94,7 @@ export async function POST(request: Request) {
       .from("subscriptions")
       .select("status, provider_subscription_id")
       .eq("user_id", user.id)
-      .eq("provider", billingProvider)
+      .eq("provider", "creem")
       .maybeSingle();
 
     if (subscriptionError) {
@@ -120,41 +113,23 @@ export async function POST(request: Request) {
       );
     }
 
-    stage = billingProvider === "creem" ? "creem_checkout" : "paddle_checkout";
+    stage = "creem_checkout";
     const requestOrigin = new URL(request.url).origin.replace(/\/$/, "");
     const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/$/, "");
     const appUrl = configuredAppUrl || requestOrigin;
 
-    if (billingProvider === "creem") {
-      const checkout = await createCreemCheckout({
-        plan: body.plan,
-        userId: user.id,
-        email: user.email,
-        successUrl: `${appUrl}/account?checkout=success`,
-      });
-
-      await captureServerAnalyticsEvent("checkout_started", user.id, {
-        plan: body.plan,
-        test_mode: getCreemEnvironment() === "test",
-        billing_provider: "creem",
-        checkout_id: checkout.checkoutId,
-      });
-      return NextResponse.json({ url: checkout.checkoutUrl });
-    }
-
-    const checkoutHost =
-      getPaddleEnvironment() === "sandbox" ? requestOrigin : appUrl;
-    const checkout = await createPaddleCheckout({
+    const checkout = await createCreemCheckout({
       plan: body.plan,
       userId: user.id,
-      checkoutUrl: checkoutHost,
+      email: user.email,
+      successUrl: `${appUrl}/account?checkout=success`,
     });
 
     await captureServerAnalyticsEvent("checkout_started", user.id, {
       plan: body.plan,
-      test_mode: getPaddleEnvironment() === "sandbox",
-      billing_provider: "paddle",
-      transaction_id: checkout.transactionId,
+      test_mode: getCreemEnvironment() === "test",
+      billing_provider: "creem",
+      checkout_id: checkout.checkoutId,
     });
     return NextResponse.json({ url: checkout.checkoutUrl });
   } catch (error) {
