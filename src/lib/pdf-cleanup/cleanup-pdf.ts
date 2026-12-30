@@ -428,7 +428,7 @@ async function validateOutput(
   }
 }
 
-function mapCleanupError(error: unknown) {
+function mapCleanupError(error: unknown, stage: string) {
   if (error instanceof PdfCleanupError) return error;
   if (error instanceof DOMException && error.name === "AbortError") {
     return new PdfCleanupError("cleanup-cancelled", "PDF cleanup was cancelled.");
@@ -437,8 +437,8 @@ function mapCleanupError(error: unknown) {
   return new PdfCleanupError(
     "cleanup-failed",
     error instanceof Error
-      ? `PDFBright could not safely finish this cleanup: ${error.message}`
-      : "PDFBright could not safely finish this cleanup.",
+      ? `PDFBright could not safely finish this cleanup while ${stage}: ${error.message}`
+      : `PDFBright could not safely finish this cleanup while ${stage}.`,
   );
 }
 
@@ -456,6 +456,7 @@ export async function cleanupPdfFile(
     compressionMode = "balanced",
   } = options;
   let analysisLoadingTask: { destroy: () => Promise<void> } | null = null;
+  let cleanupStage = "preparing the document";
 
   try {
     abortIfNeeded(signal);
@@ -521,6 +522,7 @@ export async function cleanupPdfFile(
     });
 
     if (visualCandidates.length > 0) {
+      cleanupStage = "opening the original PDF for visual processing";
       const pdfjs = await import("pdfjs-dist");
       pdfjs.GlobalWorkerOptions.workerSrc = PDF_WORKER_URL;
       const task = pdfjs.getDocument({ data: sourceBytes.slice() });
@@ -572,6 +574,7 @@ export async function cleanupPdfFile(
 
     abortIfNeeded(signal);
     onProgress?.({ phase: "applying-page-fixes" });
+    cleanupStage = "loading the original PDF for editing";
     const { PDFDocument, degrees } = await import("pdf-lib");
     let pdfDocument = await PDFDocument.load(sourceBytes, { updateMetadata: false });
 
@@ -702,6 +705,7 @@ export async function cleanupPdfFile(
         abortIfNeeded(signal);
         onProgress?.({ phase: "ocr-loading", pageCount: targets.length });
         const intermediateBytes = await pdfDocument.save();
+        cleanupStage = "recognizing scanned text with OCR";
         const ocr = await recognizePdfPages(
           intermediateBytes,
           targets,
@@ -740,6 +744,7 @@ export async function cleanupPdfFile(
         ocrDurationMs = ocr.durationMs;
         abortIfNeeded(signal);
         onProgress?.({ phase: "ocr-overlaying", pageCount: ocrPages.length });
+        cleanupStage = "reloading the edited PDF after OCR";
         pdfDocument = await PDFDocument.load(intermediateBytes, { updateMetadata: false });
         await applySearchableTextLayer(pdfDocument, ocrPages);
       }
@@ -747,6 +752,7 @@ export async function cleanupPdfFile(
 
     abortIfNeeded(signal);
     onProgress?.({ phase: "saving" });
+    cleanupStage = "saving the cleaned PDF";
     const outputBytes = await pdfDocument.save();
     const bytesSaved = sourceBytes.length - outputBytes.length;
     const sizeReductionPercent =
@@ -771,6 +777,7 @@ export async function cleanupPdfFile(
 
     abortIfNeeded(signal);
     onProgress?.({ phase: "validating" });
+    cleanupStage = "validating the saved PDF";
     const ocrPageMap = new Map(ocrPages.map((page) => [page.originalPageNumber, page]));
     const validation = await validateOutput(
       outputBytes,
@@ -829,7 +836,7 @@ export async function cleanupPdfFile(
     if (signal?.aborted) {
       throw new PdfCleanupError("cleanup-cancelled", "PDF cleanup was cancelled.");
     }
-    throw mapCleanupError(error);
+    throw mapCleanupError(error, cleanupStage);
   } finally {
     if (analysisLoadingTask) {
       try {
